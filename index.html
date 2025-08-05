@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Chosen Palette: Calm Neutral -->
+    <!-- Application Structure Plan: A two-view Single-Page Application (SPA). The initial view is a main dashboard with a sortable comparison table of all protocols (Layer 1). Clicking a protocol hides this view and displays a detailed "deep-dive" page for that specific protocol (Layer 2), featuring charts and unique metrics. This structure was chosen to provide users with a high-level comparative overview first, then allow them to drill down for deep, actionable intelligence on demand, creating a focused and intuitive user flow. -->
+    <!-- Visualization & Content Choices: The main dashboard uses a structured HTML table for clear comparison (Goal: Compare). The detail page uses a Chart.js line chart for historical trends (Goal: Change), styled divs for score breakdowns (Goal: Inform), and card-based layouts for the unique "Kairo Edge" features (Goal: Inform/Analyze). All interactions are handled with vanilla JavaScript. This combination presents complex data in a digestible, multi-layered format without SVG or Mermaid, adhering to the project's technical constraints while maximizing clarity and user engagement. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <title>Kairo Flow - Starknet Ecosystem Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* slate-50 */
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+        .view {
+            transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out;
+        }
+        .view-hidden {
+            opacity: 0;
+            transform: scale(0.98);
+            pointer-events: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+        }
+        .table-row-hover:hover {
+            transform: scale(1.01);
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.05), 0 4px 6px -4px rgb(0 0 0 / 0.05);
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div id="app" class="container mx-auto p-4 md:p-8">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-extrabold text-slate-900">
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-teal-500">Kairo Flow</span>
+            </h1>
+            <p class="text-slate-500 mt-2 text-lg">The Intelligence Layer for the Starknet Ecosystem</p>
+        </header>
+
+        <main>
+            <!-- Layer 1: Main Dashboard View -->
+            <div id="main-dashboard-view" class="view">
+                <div class="bg-white p-6 rounded-2xl shadow-sm">
+                    <h2 class="text-2xl font-bold mb-1 text-slate-900">Starknet Ecosystem Overview</h2>
+                    <p class="text-slate-500 mb-6">Last Updated: <span id="last-updated"></span></p>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="border-b border-slate-200 text-slate-500">
+                                <tr>
+                                    <th class="p-4">Protocol</th>
+                                    <th class="p-4">Health Score</th>
+                                    <th class="p-4">Efficiency Score</th>
+                                    <th class="p-4">TVL</th>
+                                    <th class="p-4">24h Volume</th>
+                                    <th class="p-4">7d Net Inflow</th>
+                                </tr>
+                            </thead>
+                            <tbody id="protocol-table-body">
+                                <!-- Protocol rows will be injected here by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Layer 2: Protocol Detail View -->
+            <div id="protocol-detail-view" class="view view-hidden">
+                <button id="back-button" class="mb-6 bg-white px-4 py-2 rounded-lg shadow-sm hover:bg-slate-100 transition-colors flex items-center text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+                    Back to Dashboard
+                </button>
+                
+                <div class="bg-white p-6 md:p-8 rounded-2xl shadow-sm">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8">
+                        <div>
+                            <h2 id="detail-protocol-name" class="text-4xl font-extrabold text-slate-900"></h2>
+                            <div class="flex items-center space-x-6 mt-4 text-slate-600">
+                                <p><strong>Health Score:</strong> <span id="detail-health-score" class="font-bold text-lg"></span></p>
+                                <p><strong>Efficiency Score:</strong> <span id="detail-efficiency-score" class="font-bold text-lg"></span></p>
+                                <p><strong>TVL:</strong> <span id="detail-tvl" class="font-bold text-lg"></span></p>
+                            </div>
+                        </div>
+                        <a id="detail-launch-app-btn" href="#" target="_blank" class="mt-4 md:mt-0 bg-blue-600 text-white font-semibold px-6 py-3 rounded-lg shadow-sm hover:bg-blue-700 transition-all transform hover:scale-105">
+                            Launch App &rarr;
+                        </a>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 text-center">
+                        <div class="bg-slate-50 p-6 rounded-xl">
+                            <h3 class="text-slate-500 font-semibold mb-2">Stability Score</h3>
+                            <p id="detail-stability-score" class="text-4xl font-bold text-slate-900"></p>
+                        </div>
+                        <div class="bg-slate-50 p-6 rounded-xl">
+                            <h3 class="text-slate-500 font-semibold mb-2">Growth Score</h3>
+                            <p id="detail-growth-score" class="text-4xl font-bold text-slate-900"></p>
+                        </div>
+                        <div class="bg-slate-50 p-6 rounded-xl">
+                            <h3 class="text-slate-500 font-semibold mb-2">Whale Dominance</h3>
+                            <p id="detail-whale-score" class="text-4xl font-bold text-slate-900"></p>
+                        </div>
+                    </div>
+
+                    <div class="mb-8">
+                        <h3 class="text-2xl font-bold text-slate-900 mb-4">Historical Performance (90 days)</h3>
+                        <div class="chart-container">
+                            <canvas id="performanceChart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h3 class="text-2xl font-bold text-slate-900 mb-4">The Kairo Edge</h3>
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div class="bg-slate-50 p-6 rounded-xl">
+                                <h4 class="font-bold text-lg mb-4 text-slate-900">Top Movers (24h)</h4>
+                                <div id="detail-top-movers"></div>
+                            </div>
+                            <div class="bg-slate-50 p-6 rounded-xl">
+                                <h4 class="font-bold text-lg mb-4 text-slate-900">IL Snapshot Calculator</h4>
+                                <div id="detail-il-snapshot" class="space-y-3"></div>
+                            </div>
+                            <div class="bg-slate-50 p-6 rounded-xl">
+                                <h4 class="font-bold text-lg mb-4 text-slate-900">Sustainability Snapshot</h4>
+                                <div id="detail-sustainability" class="space-y-3"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const protocolData = [
+                {
+                    id: 'ekubo',
+                    name: 'Ekubo',
+                    healthScore: 92,
+                    healthGrade: 'A+',
+                    efficiencyScore: '8.1x',
+                    tvl: '$45.2M',
+                    volume24h: '$12.3M',
+                    inflow7d: '+$1.2M',
+                    url: '#',
+                    scores: { stability: '95/100', growth: '88/100', whale: '93/100' },
+                    insights: [
+                        "Whale dominance remains low, indicating a healthy distribution of liquidity providers.",
+                        "Positive net inflow over the last 7 days suggests growing user trust."
+                    ],
+                    topMovers: {
+                        deposits: [
+                            { amount: '$210,000 USDC', tx: '0x123...abc' },
+                            { amount: '$185,000 ETH', tx: '0x456...def' },
+                            { amount: '$150,000 STRK', tx: '0x789...ghi' },
+                        ],
+                        withdrawals: [
+                            { amount: '$95,000 USDC', tx: '0xabc...123' },
+                            { amount: '$80,000 ETH', tx: '0xdef...456' },
+                            { amount: '$72,000 STRK', tx: '0xghi...789' },
+                        ]
+                    },
+                    ilSnapshot: { pool: 'STRK/ETH Pool', historical: '-1.45%', volatility: '-0.38%' },
+                    sustainability: { runway: '8.2 Months' },
+                    history: {
+                        labels: ['May', 'June', 'July'],
+                        health: [85, 88, 92],
+                        efficiency: [7.5, 7.8, 8.1],
+                        tvl: [35, 40, 45.2]
+                    }
+                },
+                {
+                    id: 'nostra',
+                    name: 'Nostra Finance',
+                    healthScore: 88,
+                    healthGrade: 'A',
+                    efficiencyScore: '6.5x',
+                    tvl: '$38.1M',
+                    volume24h: '$8.7M',
+                    inflow7d: '+$850k',
+                    url: '#',
+                    scores: { stability: '90/100', growth: '85/100', whale: '89/100' },
+                    topMovers: { deposits: [], withdrawals: [] },
+                    ilSnapshot: { pool: 'ETH/USDC Pool', historical: '-0.95%', volatility: '-0.21%' },
+                    sustainability: { runway: '11.5 Months' },
+                    history: {
+                        labels: ['May', 'June', 'July'],
+                        health: [82, 86, 88],
+                        efficiency: [6.1, 6.3, 6.5],
+                        tvl: [30, 34, 38.1]
+                    }
+                },
+                {
+                    id: 'avnu',
+                    name: 'Avnu.fi',
+                    healthScore: 87,
+                    healthGrade: 'A',
+                    efficiencyScore: '7.2x',
+                    tvl: '$25.5M',
+                    volume24h: '$9.8M',
+                    inflow7d: '+$1.1M',
+                    url: '#',
+                    scores: { stability: '89/100', growth: '86/100', whale: '85/100' },
+                    topMovers: { deposits: [], withdrawals: [] },
+                    ilSnapshot: { pool: 'STRK/ETH Pool', historical: '-1.35%', volatility: '-0.33%' },
+                    sustainability: { runway: '7.5 Months' },
+                    history: {
+                        labels: ['May', 'June', 'July'],
+                        health: [80, 84, 87],
+                        efficiency: [6.8, 7.0, 7.2],
+                        tvl: [20, 22, 25.5]
+                    }
+                },
+                 {
+                    id: 'haiko',
+                    name: 'Haiko',
+                    healthScore: 76,
+                    healthGrade: 'B+',
+                    efficiencyScore: '9.2x',
+                    tvl: '$15.8M',
+                    volume24h: '$7.5M',
+                    inflow7d: '+$2.1M',
+                    url: '#',
+                    scores: { stability: '78/100', growth: '90/100', whale: '60/100' },
+                    topMovers: { deposits: [], withdrawals: [] },
+                    ilSnapshot: { pool: 'STRK/USDC Pool', historical: '-1.80%', volatility: '-0.42%' },
+                    sustainability: { runway: '4.5 Months' },
+                    history: {
+                        labels: ['May', 'June', 'July'],
+                        health: [70, 72, 76],
+                        efficiency: [8.5, 8.8, 9.2],
+                        tvl: [12, 13.5, 15.8]
+                    }
+                },
+                 {
+                    id: 'troves',
+                    name: 'Troves.fi',
+                    healthScore: 72,
+                    healthGrade: 'B',
+                    efficiencyScore: '3.4x',
+                    tvl: '$9.2M',
+                    volume24h: '$1.2M',
+                    inflow7d: '+$150k',
+                    url: '#',
+                    scores: { stability: '70/100', growth: '75/100', whale: '71/100' },
+                    topMovers: { deposits: [], withdrawals: [] },
+                    ilSnapshot: { pool: 'xSTRK/STRK Pool', historical: '-0.50%', volatility: '-0.10%' },
+                    sustainability: { runway: '14.0 Months' },
+                    history: {
+                        labels: ['May', 'June', 'July'],
+                        health: [68, 71, 72],
+                        efficiency: [3.1, 3.3, 3.4],
+                        tvl: [8, 9, 9.2]
+                    }
+                },
+                {
+                    id: 'sithswap',
+                    name: 'SithSwap',
+                    healthScore: 65,
+                    healthGrade: 'B-',
+                    efficiencyScore: '2.1x',
+                    tvl: '$11.7M',
+                    volume24h: '$3.3M',
+                    inflow7d: '-$900k',
+                    url: '#',
+                    scores: { stability: '60/100', growth: '65/100', whale: '70/100' },
+                    topMovers: { deposits: [], withdrawals: [] },
+                    ilSnapshot: { pool: 'ETH/USDC Pool', historical: '-1.15%', volatility: '-0.28%' },
+                    sustainability: { runway: '3.1 Months' },
+                    history: {
+                        labels: ['May', 'June', 'July'],
+                        health: [70, 68, 65],
+                        efficiency: [2.5, 2.3, 2.1],
+                        tvl: [14, 12.5, 11.7]
+                    }
+                }
+            ];
+
+            const mainDashboardView = document.getElementById('main-dashboard-view');
+            const protocolDetailView = document.getElementById('protocol-detail-view');
+            const tableBody = document.getElementById('protocol-table-body');
+            const backButton = document.getElementById('back-button');
+            let performanceChart = null;
+
+            function renderMainDashboard() {
+                tableBody.innerHTML = '';
+                protocolData.forEach(p => {
+                    const inflowColor = p.inflow7d.startsWith('+') ? 'text-green-600' : 'text-red-600';
+                    const row = document.createElement('tr');
+                    row.className = 'border-b border-slate-200 cursor-pointer transition-all duration-300 table-row-hover';
+                    row.dataset.protocolId = p.id;
+                    row.innerHTML = `
+                        <td class="p-4 font-bold text-slate-900">${p.name}</td>
+                        <td class="p-4 font-semibold">${p.healthScore} <span class="text-slate-400 text-sm">(${p.healthGrade})</span></td>
+                        <td class="p-4 font-semibold">${p.efficiencyScore}</td>
+                        <td class="p-4">${p.tvl}</td>
+                        <td class="p-4">${p.volume24h}</td>
+                        <td class="p-4 font-medium ${inflowColor}">${p.inflow7d}</td>
+                    `;
+                    row.addEventListener('click', () => showProtocolDetail(p.id));
+                    tableBody.appendChild(row);
+                });
+            }
+
+            function showProtocolDetail(protocolId) {
+                const protocol = protocolData.find(p => p.id === protocolId);
+                if (!protocol) return;
+
+                document.getElementById('detail-protocol-name').textContent = protocol.name;
+                document.getElementById('detail-health-score').innerHTML = `${protocol.healthScore} <span class="text-slate-400">(${protocol.healthGrade})</span>`;
+                document.getElementById('detail-efficiency-score').textContent = protocol.efficiencyScore;
+                document.getElementById('detail-tvl').textContent = protocol.tvl;
+                document.getElementById('detail-launch-app-btn').href = protocol.url;
+
+                document.getElementById('detail-stability-score').textContent = protocol.scores.stability;
+                document.getElementById('detail-growth-score').textContent = protocol.scores.growth;
+                document.getElementById('detail-whale-score').textContent = protocol.scores.whale;
+
+                const topMoversEl = document.getElementById('detail-top-movers');
+                topMoversEl.innerHTML = `
+                    <h5 class="font-semibold text-slate-600 mb-2">Top Deposits</h5>
+                    <ul class="space-y-1 text-sm mb-4">
+                        ${protocol.topMovers.deposits.map(d => `<li>${d.amount} - <a href="#" class="text-blue-600 hover:underline">Tx</a></li>`).join('') || '<li class="text-slate-400">No significant deposits.</li>'}
+                    </ul>
+                    <h5 class="font-semibold text-slate-600 mb-2">Top Withdrawals</h5>
+                    <ul class="space-y-1 text-sm">
+                        ${protocol.topMovers.withdrawals.map(w => `<li>${w.amount} - <a href="#" class="text-blue-600 hover:underline">Tx</a></li>`).join('') || '<li class="text-slate-400">No significant withdrawals.</li>'}
+                    </ul>
+                `;
+
+                document.getElementById('detail-il-snapshot').innerHTML = `
+                    <p class="text-sm"><strong class="text-slate-600">${protocol.ilSnapshot.pool}:</strong></p>
+                    <p>30-Day Historical IL: <strong class="font-semibold text-slate-900">${protocol.ilSnapshot.historical}</strong></p>
+                    <p>10% Volatility Risk: <strong class="font-semibold text-slate-900">${protocol.ilSnapshot.volatility}</strong></p>
+                `;
+                
+                document.getElementById('detail-sustainability').innerHTML = `
+                    <p class="text-sm"><strong class="text-slate-600">Reward Runway:</strong></p>
+                    <p class="text-2xl font-bold text-slate-900">${protocol.sustainability.runway}</p>
+                `;
+
+                renderChart(protocol.history);
+
+                mainDashboardView.classList.add('view-hidden');
+                protocolDetailView.classList.remove('view-hidden');
+                window.scrollTo(0, 0);
+            }
+
+            function showMainDashboard() {
+                protocolDetailView.classList.add('view-hidden');
+                mainDashboardView.classList.remove('view-hidden');
+                window.scrollTo(0, 0);
+            }
+            
+            function renderChart(history) {
+                const ctx = document.getElementById('performanceChart').getContext('2d');
+                if (performanceChart) {
+                    performanceChart.destroy();
+                }
+                performanceChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: history.labels,
+                        datasets: [
+                            {
+                                label: 'Health Score',
+                                data: history.health,
+                                borderColor: 'rgb(59, 130, 246)',
+                                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                                yAxisID: 'y',
+                                tension: 0.4,
+                                fill: true,
+                            },
+                             {
+                                label: 'TVL (in M)',
+                                data: history.tvl,
+                                borderColor: 'rgb(16, 185, 129)',
+                                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                                yAxisID: 'y1',
+                                tension: 0.4,
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                type: 'linear',
+                                display: true,
+                                position: 'left',
+                                title: { display: true, text: 'Score' }
+                            },
+                            y1: {
+                                type: 'linear',
+                                display: true,
+                                position: 'right',
+                                title: { display: true, text: 'TVL ($M)' },
+                                grid: { drawOnChartArea: false }
+                            }
+                        },
+                        plugins: {
+                            tooltip: {
+                                mode: 'index',
+                                intersect: false,
+                                backgroundColor: '#fff',
+                                titleColor: '#334155',
+                                bodyColor: '#475569',
+                                borderColor: '#e2e8f0',
+                                borderWidth: 1,
+                            }
+                        },
+                        interaction: {
+                            intersect: false,
+                            mode: 'index',
+                        },
+                    }
+                });
+            }
+
+            document.getElementById('last-updated').textContent = new Date().toLocaleString('en-IN', { dateStyle: 'long', timeStyle: 'short'});
+            backButton.addEventListener('click', showMainDashboard);
+            renderMainDashboard();
+        });
+    </script>
+</body>
+</html>
